@@ -1,6 +1,8 @@
 using System.Reflection;
 using Meziantou.ComicsReader.CatalogServices;
 using Meziantou.Framework;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Formats;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Meziantou.ComicsReader.Tests;
@@ -366,5 +368,41 @@ public sealed class CatalogServiceTests
 
         var (_, data) = await context.GetPageData(bookPath, page: 0);
         Assert.NotEmpty(data);
+    }
+
+    [Fact]
+    public async Task CreateCoverImageResizesToAvif()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var outputPath = temporaryDirectory.FullPath / "cover.avif";
+
+        using var input = new MemoryStream();
+        using (var source = new Image<Rgba32>(1200, 1800, new Rgba32(200, 30, 30)))
+        {
+            source.Frames[0].Save(input, new JpegEncoder());
+        }
+
+        input.Position = 0;
+        await CatalogIndexerService.CreateCoverImage(input, outputPath, TestContext.Current.CancellationToken);
+
+        var info = Image.Identify(outputPath);
+        Assert.Equal(ImageFormat.Avif, info.Format);
+        Assert.Equal(400, info.Width);
+        Assert.Equal(600, info.Height);
+    }
+
+    [Fact]
+    public async Task CreateCoverImageDoesNotUpscale()
+    {
+        await using var temporaryDirectory = TemporaryDirectory.Create();
+        var outputPath = temporaryDirectory.FullPath / "cover.avif";
+
+        using var input = new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABAQAAAAA3bvkkAAAACklEQVR4AWNgAAAAAgABc3UBGAAAAABJRU5ErkJggg=="));
+        await CatalogIndexerService.CreateCoverImage(input, outputPath, TestContext.Current.CancellationToken);
+
+        var info = Image.Identify(outputPath);
+        Assert.Equal(ImageFormat.Avif, info.Format);
+        Assert.Equal(1, info.Width);
+        Assert.Equal(1, info.Height);
     }
 }
