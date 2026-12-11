@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Diagnostics;
 using Meziantou.Framework;
+using Meziantou.Framework.Imaging;
+using Meziantou.Framework.Imaging.Formats;
 using Microsoft.Extensions.Options;
 
 namespace Meziantou.ComicsReader.CatalogServices;
@@ -12,6 +14,25 @@ internal sealed class CatalogIndexerService(IOptions<CatalogConfiguration> optio
     private readonly TaskCompletionSource _firstIndexationTcs = new();
     private readonly Lock _lock = new();
     private Task? _currentIndexationTask;
+
+    internal const int CoverMaxSize = 600;
+
+    private static readonly ImageDecodeOptions CoverDecodeOptions = new()
+    {
+        FrameLimit = 1,
+        TargetSize = new Size(CoverMaxSize, CoverMaxSize),
+        CmykConversion = new CmykConversionOptions(),
+    };
+
+    private static readonly AvifEncoder CoverEncoder = new()
+    {
+        Compression = AvifCompression.Lossy,
+
+        // Same file size as the default effort (5) on cover-sized images, in about half the time
+        Effort = 3,
+        AllowBitDepthReduction = true,
+        MetadataHandling = MetadataHandling.DiscardUnsupported,
+    };
 
     public bool IndexationInProgress => _currentIndexationTask is not null;
 
@@ -79,35 +100,9 @@ internal sealed class CatalogIndexerService(IOptions<CatalogConfiguration> optio
             var coverFileName = $"{hash}.avif";
             var coverPath = options.Value.CoverImagesPath / coverFileName;
 
-            // Extract the image to a temporary file
-            var tempInputFile = FullPath.GetTempFileName();
-            try
-            {
-                await using (var entryStream = await entry.OpenAsync(cancellationToken))
-                await using (var tempFileStream = File.Create(tempInputFile))
-                {
-                    await entryStream.CopyToAsync(tempFileStream, cancellationToken);
-                }
-
-                await ResizeImageWithFFmpeg(tempInputFile, coverPath, 600, cancellationToken);
-
-                return coverPath;
-            }
-            finally
-            {
-                // Clean up temp file
-                try
-                {
-                    if (File.Exists(tempInputFile))
-                    {
-                        File.Delete(tempInputFile);
-                    }
-                }
-                catch
-                {
-                    // Ignore cleanup errors
-                }
-            }
+            await using var entryStream = await entry.OpenAsync(cancellationToken);
+            await CreateCoverImage(entryStream, coverPath, cancellationToken);
+            return coverPath;
         }
         catch (Exception ex)
         {
@@ -116,57 +111,14 @@ internal sealed class CatalogIndexerService(IOptions<CatalogConfiguration> optio
         }
     }
 
-    private async Task ResizeImageWithFFmpeg(FullPath inputPath, FullPath outputPath, int maxSize, CancellationToken cancellationToken)
+    internal static async Task CreateCoverImage(Stream input, FullPath outputPath, CancellationToken cancellationToken)
     {
+        using var image = await Image.LoadAsync(input, CoverDecodeOptions, cancellationToken);
+        image.AutoOrient(cancellationToken);
+        image.Resize(new ResizeOptions(CoverMaxSize, CoverMaxSize) { Mode = ResizeMode.Contain, AllowUpscaling = false }, cancellationToken);
+
         outputPath.CreateParentDirectory();
-
-        // FFmpeg filter to resize image maintaining aspect ratio, max dimension 600px
-        // scale filter with force_original_aspect_ratio=decrease ensures the image fits within maxSize x maxSize
-        var arguments = string.Create(CultureInfo.InvariantCulture, $"-i \"{inputPath}\" -vf \"scale='min({maxSize},iw)':'min({maxSize},ih)':force_original_aspect_ratio=decrease\" -q:v 2 -y \"{outputPath}\"");
-
-        var processStartInfo = new ProcessStartInfo
-        {
-            FileName = "ffmpeg",
-            Arguments = arguments,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-
-        using var process = new Process { StartInfo = processStartInfo };
-
-        var outputBuilder = new StringBuilder();
-        var errorBuilder = new StringBuilder();
-
-        process.OutputDataReceived += (sender, e) =>
-        {
-            if (e.Data is not null)
-            {
-                outputBuilder.AppendLine(e.Data);
-            }
-        };
-
-        process.ErrorDataReceived += (sender, e) =>
-        {
-            if (e.Data is not null)
-            {
-                errorBuilder.AppendLine(e.Data);
-            }
-        };
-
-        process.Start();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        await process.WaitForExitAsync(cancellationToken);
-
-        if (process.ExitCode != 0)
-        {
-            var errorMessage = errorBuilder.ToString();
-            logger.LogWarning("FFmpeg failed with exit code {ExitCode}. Error: {Error}", process.ExitCode, errorMessage);
-            throw new InvalidOperationException($"FFmpeg failed with exit code {process.ExitCode}");
-        }
+        await image.Frames[0].SaveAsync(outputPath, CoverEncoder, cancellationToken);
     }
 
     private Task Index(CancellationToken cancellationToken)

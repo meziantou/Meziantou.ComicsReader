@@ -53,16 +53,5 @@ jobs:
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
 
-            - name: run local docker registry
-              run: docker run -d -p 5000:5000 --name registry registry:latest
-
-            - name: Build base image
-              working-directory: Meziantou.ComicsReader
-              run: docker build --tag localhost:5000/meziantou-comics-reader-base:latest --file Dockerfile.Base .
-
-            - name: push base image
-              working-directory: Meziantou.ComicsReader
-              run: docker push localhost:5000/meziantou-comics-reader-base:latest
-
             - name: Create image
               run: dotnet publish Meziantou.ComicsReader/Meziantou.ComicsReader.csproj --os linux --arch x64 --configuration Release /t:PublishContainer /p:Version="$BUILD_VERSION"
