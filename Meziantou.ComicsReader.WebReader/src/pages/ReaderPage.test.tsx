@@ -470,3 +470,43 @@ describe('ReaderPage actions menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });
+
+describe('ReaderPage local book', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    appState.books = [];
+    appState.isLoading = false;
+    appState.error = null;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('should read the book without using the server', async () => {
+    const services = await import('../services');
+    const localBook = {
+      book: { ...book, path: 'local:1', pageCount: 2 },
+      getPage: vi.fn(() => Promise.resolve(new Blob())),
+    };
+
+    render(
+      <MemoryRouter>
+        <ReaderPage localBook={localBook} />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByAltText('Page 1')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(await screen.findByAltText('Page 2')).toBeInTheDocument();
+    expect(localBook.getPage).toHaveBeenLastCalledWith(1);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(await screen.findByRole('button', { name: /Back to library/ })).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+    expect(services.getPageWithCache).not.toHaveBeenCalled();
+    expect(services.updateReadingProgress).not.toHaveBeenCalled();
+    expect(services.getBookCacheStatus).not.toHaveBeenCalled();
+  });
+});

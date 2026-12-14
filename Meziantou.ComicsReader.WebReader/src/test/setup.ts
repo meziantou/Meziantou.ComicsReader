@@ -38,3 +38,13 @@ Object.defineProperty(window, 'matchMedia', {
 // Mock requestFullscreen
 Element.prototype.requestFullscreen = () => Promise.resolve();
 document.exitFullscreen = () => Promise.resolve();
+
+// jsdom does not implement Blob.stream
+Blob.prototype.stream ??= function (this: Blob) {
+  return new ReadableStream({
+    start: async controller => {
+      controller.enqueue(new Uint8Array(await this.arrayBuffer()));
+      controller.close();
+    },
+  });
+};

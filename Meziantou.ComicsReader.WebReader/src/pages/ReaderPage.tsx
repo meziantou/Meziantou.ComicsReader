@@ -12,7 +12,7 @@ import {
   isOnMeteredConnection,
 } from '../services';
 import { removeCachedBook } from '../services/storage';
-import type { BookResponse, ReaderLocationState } from '../types';
+import type { BookResponse, LocalBook, ReaderLocationState } from '../types';
 import './ReaderPage.css';
 
 const iconPaths = {
@@ -33,13 +33,18 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
   );
 }
 
-export function ReaderPage() {
+interface ReaderPageProps {
+  // Read this book instead of the one from the URL. The component must be remounted to change the book.
+  localBook?: LocalBook;
+}
+
+export function ReaderPage({ localBook }: ReaderPageProps) {
   const { path } = useParams<{ path: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { apiClient, books, isLoading: isAppLoading, error: appError, refreshData, removeFromReadingList: removeBookFromReadingList, settings } = useApp();
 
-  const [book, setBook] = useState<BookResponse | null>(null);
+  const [book, setBook] = useState<BookResponse | null>(localBook?.book ?? null);
   const [currentPage, setCurrentPage] = useState(0);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement || !!(location.state as ReaderLocationState | null)?.fullscreen);
@@ -96,6 +101,8 @@ export function ReaderPage() {
 
   // Find book from state
   useEffect(() => {
+    if (localBook) return;
+
     if (!path) {
       navigate('/');
       return;
@@ -131,7 +138,7 @@ export function ReaderPage() {
       // Book not found and we have books loaded
       setError('Book not found');
     }
-  }, [path, books, navigate]);
+  }, [localBook, path, books, navigate]);
 
   // Delayed loading indicator
   useEffect(() => {
@@ -160,7 +167,7 @@ export function ReaderPage() {
 
   // Update cache status
   useEffect(() => {
-    if (!bookPath || bookPageCount === undefined) return;
+    if (localBook || !bookPath || bookPageCount === undefined) return;
 
     const updateStatus = async () => {
       const status = await getBookCacheStatus(bookPath, bookPageCount);
@@ -168,7 +175,7 @@ export function ReaderPage() {
     };
 
     updateStatus();
-  }, [bookPath, bookPageCount]);
+  }, [localBook, bookPath, bookPageCount]);
 
   // Load current page
   useEffect(() => {
@@ -194,6 +201,17 @@ export function ReaderPage() {
       }
 
       try {
+        if (localBook) {
+          const page = await localBook.getPage(currentPage);
+          if (!cancelled) {
+            const localUrl = URL.createObjectURL(page);
+            setPageUrl(localUrl);
+            previousPageUrl.current = localUrl;
+          }
+
+          return;
+        }
+
         const url = await getPageWithCache(apiClient, bookPath, currentPage, settings.autoDownloadNewBooks);
         if (!cancelled) {
           setPageUrl(url);
@@ -220,18 +238,28 @@ export function ReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [bookPath, bookPageCount, currentPage, apiClient, settings.autoDownloadNewBooks]);
+  }, [localBook, bookPath, bookPageCount, currentPage, apiClient, settings.autoDownloadNewBooks]);
+
+  // Release the displayed page when leaving the reader
+  useEffect(() => {
+    return () => {
+      if (previousPageUrl.current) {
+        URL.revokeObjectURL(previousPageUrl.current);
+        previousPageUrl.current = null;
+      }
+    };
+  }, []);
 
   // Save progress when page changes
   useEffect(() => {
-    if (!bookPath || bookPageCount === undefined) return;
+    if (localBook || !bookPath || bookPageCount === undefined) return;
 
     updateReadingProgress(apiClient, bookPath, currentPage, bookPageCount);
-  }, [bookPath, bookPageCount, currentPage, apiClient]);
+  }, [localBook, bookPath, bookPageCount, currentPage, apiClient]);
 
   // Preload next pages
   useEffect(() => {
-    if (!bookPath || bookPageCount === undefined || !apiClient) return;
+    if (localBook || !bookPath || bookPageCount === undefined || !apiClient) return;
 
     const preloadPages = async () => {
       for (let i = 1; i <= 3; i++) {
@@ -247,7 +275,7 @@ export function ReaderPage() {
     };
 
     preloadPages();
-  }, [bookPath, bookPageCount, currentPage, apiClient, settings.autoDownloadNewBooks]);
+  }, [localBook, bookPath, bookPageCount, currentPage, apiClient, settings.autoDownloadNewBooks]);
 
   const goToPage = useCallback((page: number) => {
     if (!book) return;
@@ -547,34 +575,36 @@ export function ReaderPage() {
           <button onClick={toggleFullscreen} aria-label="Fullscreen" title="Fullscreen">
             <Icon name="fullscreen" />
           </button>
-          {isOnline() && !cacheStatus?.isFullyDownloaded && (
+          {!localBook && isOnline() && !cacheStatus?.isFullyDownloaded && (
             <button onClick={downloadBook} disabled={isDownloading} aria-label="Download" title="Download">
               {isDownloading ? `${downloadProgress.toFixed(0)}%` : <Icon name="download" />}
             </button>
           )}
-          <div className="reader-menu" ref={menuRef}>
-            <button
-              onClick={() => setIsMenuOpen(open => !open)}
-              aria-label="More actions"
-              title="More actions"
-              aria-haspopup="menu"
-              aria-expanded={isMenuOpen}
-            >
-              <Icon name="more" />
-            </button>
-            {isMenuOpen && (
-              <div className="reader-menu-items" role="menu">
-                <button role="menuitem" onClick={() => { setIsMenuOpen(false); removeFromReadingList(); }}>
-                  Remove from list
-                </button>
-                {cacheStatus?.isCached && (
-                  <button role="menuitem" onClick={() => { setIsMenuOpen(false); removeFromCache(); }}>
-                    Remove from cache
+          {!localBook && (
+            <div className="reader-menu" ref={menuRef}>
+              <button
+                onClick={() => setIsMenuOpen(open => !open)}
+                aria-label="More actions"
+                title="More actions"
+                aria-haspopup="menu"
+                aria-expanded={isMenuOpen}
+              >
+                <Icon name="more" />
+              </button>
+              {isMenuOpen && (
+                <div className="reader-menu-items" role="menu">
+                  <button role="menuitem" onClick={() => { setIsMenuOpen(false); removeFromReadingList(); }}>
+                    Remove from list
                   </button>
-                )}
-              </div>
-            )}
-          </div>
+                  {cacheStatus?.isCached && (
+                    <button role="menuitem" onClick={() => { setIsMenuOpen(false); removeFromCache(); }}>
+                      Remove from cache
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -602,8 +632,8 @@ export function ReaderPage() {
 
         {isAtEnd ? (
           <div className="reader-completed">
-            <button className="mark-completed-button" onClick={markAsCompleted}>
-              Mark as completed
+            <button className="mark-completed-button" onClick={localBook ? () => navigate('/') : markAsCompleted}>
+              {localBook ? 'Back to library' : 'Mark as completed'}
               <br />
               <span className="completed-title">{book.title}</span>
             </button>
