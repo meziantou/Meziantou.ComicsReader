@@ -6,11 +6,13 @@ import './UpdateNotification.css';
 export function UpdateNotification() {
   const { needRefresh, offlineReady, updateAndReload } = usePWAUpdate();
   const location = useLocation();
+  // Reloading the page would close the local book, so wait until the user leaves it
+  const isReadingLocalBook = location.pathname === '/local';
   const [isUpdating, setIsUpdating] = useState(false);
   const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (needRefresh && !isUpdating) {
+    if (needRefresh && !isUpdating && !isReadingLocalBook) {
       // Auto-update after 2 seconds, giving time to save state
       updateTimeoutRef.current = setTimeout(() => {
         handleUpdate();
@@ -22,7 +24,7 @@ export function UpdateNotification() {
         clearTimeout(updateTimeoutRef.current);
       }
     };
-  }, [needRefresh, isUpdating]);
+  }, [needRefresh, isUpdating, isReadingLocalBook]);
 
   const handleUpdate = () => {
     setIsUpdating(true);
@@ -38,7 +40,7 @@ export function UpdateNotification() {
     updateAndReload();
   };
 
-  if (!needRefresh && !offlineReady) {
+  if ((!needRefresh && !offlineReady) || isReadingLocalBook) {
     return null;
   }
 

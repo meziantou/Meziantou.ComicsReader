@@ -99,6 +99,12 @@ export interface AppSettings {
   useNativeFullscreen: boolean;
 }
 
+// A book opened from a file on the device, which is unknown to the server
+export interface LocalBook {
+  book: BookResponse;
+  getPage: (index: number) => Promise<Blob>;
+}
+
 export interface ReaderLocationState {
   fullscreen?: boolean;
 }

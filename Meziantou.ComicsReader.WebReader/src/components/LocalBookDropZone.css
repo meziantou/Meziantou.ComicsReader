@@ -1,0 +1,42 @@
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  font-size: 1.5rem;
+  text-align: center;
+  outline: 4px dashed var(--color-primary);
+  outline-offset: -1rem;
+  pointer-events: none;
+}
+
+.drop-error {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.75rem 1rem;
+  background: #aa0000;
+  color: white;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.drop-error button {
+  padding: 0.25rem 0.5rem;
+  background: none;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}

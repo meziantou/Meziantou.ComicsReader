@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { UpdateNotification } from './UpdateNotification';
 
 // Mock the usePWAUpdate hook module
@@ -47,5 +47,20 @@ describe('UpdateNotification', () => {
 
     renderWithRouter(<UpdateNotification />);
     expect(screen.getByText(/Update available/)).toBeInTheDocument();
+  });
+
+  it('should not reload the page while reading a local book', () => {
+    vi.useFakeTimers();
+    try {
+      mockPWAState.needRefresh = true;
+
+      const { container } = render(<MemoryRouter initialEntries={['/local']}><UpdateNotification /></MemoryRouter>);
+      vi.advanceTimersByTime(10_000);
+
+      expect(container.firstChild).toBeNull();
+      expect(mockPWAState.updateAndReload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
