@@ -43,4 +43,17 @@ struct StringUtilitiesTests {
     func formatFileSize(bytes: Int64, expected: String) {
         #expect(StringUtilities.formatFileSize(bytes) == expected)
     }
+
+    @Test(arguments: [
+        (0, 0, "12:00am"),
+        (1, 2, "01:02am"),
+        (11, 59, "11:59am"),
+        (12, 0, "12:00pm"),
+        (13, 5, "01:05pm"),
+        (23, 59, "11:59pm"),
+    ])
+    func formatTime(hour: Int, minute: Int, expected: String) {
+        let date = Date(timeIntervalSince1970: TimeInterval(hour * 3600 + minute * 60))
+        #expect(StringUtilities.formatTime(date, timeZone: .gmt) == expected)
+    }
 }

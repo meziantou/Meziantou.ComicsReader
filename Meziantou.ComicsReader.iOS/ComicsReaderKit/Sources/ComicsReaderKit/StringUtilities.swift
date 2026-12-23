@@ -25,4 +25,14 @@ public enum StringUtilities {
         let formatted = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), rounded)
         return "\(formatted) \(units[exponent])"
     }
+
+    /// Formats the time of a date, without the date (e.g. "01:02am")
+    public static func formatTime(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let style = Date.VerbatimFormatStyle(
+            format: "\(hour: .twoDigits(clock: .twelveHour, hourCycle: .oneBased)):\(minute: .twoDigits)\(dayPeriod: .standard(.abbreviated))",
+            locale: Locale(identifier: "en_US_POSIX"),
+            timeZone: timeZone,
+            calendar: Calendar(identifier: .gregorian))
+        return date.formatted(style).lowercased()
+    }
 }

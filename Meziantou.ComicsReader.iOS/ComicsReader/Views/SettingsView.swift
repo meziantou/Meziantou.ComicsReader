@@ -103,7 +103,7 @@ struct SettingsView: View {
         } header: {
             Text("Reading")
         } footer: {
-            Text("Books are downloaded automatically only on Wi-Fi when Low Data Mode is disabled. The large progress bar displays the page number in fullscreen mode. Keep Screen Awake prevents the screen from sleeping while the app is active, and turns back to normal after the selected duration without interaction.")
+            Text("Books are downloaded automatically only on Wi-Fi when Low Data Mode is disabled. The large progress bar displays the current time and the page number in fullscreen mode. Keep Screen Awake prevents the screen from sleeping while the app is active, and turns back to normal after the selected duration without interaction.")
         }
     }
 

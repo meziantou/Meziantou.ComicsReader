@@ -421,6 +421,18 @@ private struct ReadingProgressBar: View {
         .accessibilityElement()
         .accessibilityLabel("Reading progress")
         .accessibilityValue(text)
+        .overlay(alignment: .leading) {
+            if isLarge {
+                // The status bar is hidden in fullscreen
+                TimelineView(.everyMinute) { context in
+                    Text(StringUtilities.formatTime(context.date))
+                        .font(.caption.bold().monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+                // Keep the text out of the rounded corner of the screen
+                .padding(.leading, 20)
+            }
+        }
     }
 }
 
